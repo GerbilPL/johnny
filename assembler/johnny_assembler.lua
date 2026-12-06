@@ -1,18 +1,30 @@
 --[[
-    JOHNNY Simulator Assembler (Lua 5.1 - 5.4 compatible)
-    Translates Johnny assembly code into 1000-word RAM machine code files (.ram).
-    
-    Features supported:
-      - All 10 standard macro instructions (TAKE, ADD, SUB, SAVE, JMP, TST, INC, DEC, NULL, HLT)
-      - Custom opcodes via extended instruction tables or numeric opcodes
-      - Labels (e.g., `loop:`)
-      - Compiler directives:
-          #ORG <addr>       - Set current memory assembly address
-          #DV <expr>        - Define Value (emit raw word/expression at current address)
-          #TIMES <count>    - Repeat the next instruction/directive <count> times
-      - Arithmetic expressions in operands and #DV (supports +, -, *, /, parentheses, and label references)
-      - Comments starting with `;` or `//`
-]]
+================================================================================
+  JOHNNY Simulator Assembler (johnny_assembler.lua)
+================================================================================
+  Translates JOHNNY assembly source (.asm) into 1,000-word RAM machine code
+  images (.ram) compatible with the JOHNNY Educational Simulator.
+
+  Compatibility:
+    Lua 5.1+
+
+  Features:
+    - Standard 10-instruction set (TAKE, ADD, SUB, SAVE, JMP, TST, INC, DEC, NULL, HLT)
+    - Extensible opcode table for custom simulator instructions
+    - Multi-pass label resolution (supports forward/backward references)
+    - Directives: #ORG <addr>, #DV <expr>, #TIMES <count>
+    - Integer arithmetic expressions (+, -, *, /, parentheses, labels)
+    - Line comments using `;` or `//`
+
+  CLI Usage:
+    lua johnny_assembler.lua <input.asm> [output.ram]
+
+  Module Usage:
+    local assembler = require("johnny_assembler")
+    local memory, labels = assembler.assemble(asmSource, customInstructions)
+    local ramText = assembler.toRamString(memory)
+================================================================================
+--]]
 
 local JohnnyAssembler = {}
 

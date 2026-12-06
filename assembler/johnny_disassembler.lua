@@ -1,15 +1,28 @@
 --[[
-    JOHNNY Simulator Disassembler (Lua 5.1 / 5.2 / 5.3 / 5.4 compatible)
-    Converts a 1,000-line Johnny .ram machine-code file back into clean,
-    re-assemblable Johnny assembly with synthesized labels, #ORG directives,
-    and #DV data sections.
+================================================================================
+  JOHNNY Simulator Disassembler (johnny_disassembler.lua)
+================================================================================
+  Converts 1,000-line JOHNNY machine code files (.ram) back into clean,
+  re-assemblable JOHNNY assembly (.asm) with control-flow-guided code/data
+  separation, synthesized labels, #ORG directives, and #DV data blocks.
 
-    CLI Usage:
-        lua johnny_disassembler.lua <input.ram> [output.asm]
+  Compatibility:
+    Lua 5.1+
 
-    Module Usage:
-        local disasm = require("johnny_disassembler")
-        local asmText = disasm.disassembleRamString(ramFileContents)
+  Features:
+    - Reachability analysis from PC 000 (follows JMP targets and TST skip paths)
+    - Automatic label generation (`start`, `L1`..`Ln` for code, `var_XXX` for data)
+    - Sparse output using `#ORG` to omit unused zero-filled RAM regions
+    - Inline address and `OO.AAA` machine-word annotations
+    - Support for custom opcodes and raw-address output mode
+
+  CLI Usage:
+    lua johnny_disassembler.lua <input.ram> [output.asm]
+
+  Module Usage:
+    local disasm = require("johnny_disassembler")
+    local asmText = disasm.disassembleRamString(ramFileContents, opts)
+================================================================================
 --]]
 
 local JohnnyDisassembler = {}
