@@ -1,2 +1,2 @@
 # johnny
-Johnny simulator and my own (dis)assembler.
+My own take on Johnny simulator and my (dis)assembler.
