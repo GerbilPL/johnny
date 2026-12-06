@@ -191,7 +191,11 @@ function JohnnyAssembler.parse(tokens)
             table.insert(args, buffer)
         end
 
-        if #args ~= expectedCount then
+        if expectedCount == -1 then
+            if #args < 1 then
+                error(string.format("Line %d: %s requires at least 1 argument", currentLine, stmtName))
+            end
+        elseif #args ~= expectedCount then
             error(string.format(
                 "Line %d: Invalid argument count for %s (expected %d, got %d)",
                 currentLine, stmtName, expectedCount, #args
@@ -247,109 +251,165 @@ local function tokensToExprString(tokenList)
     return table.concat(parts, " ")
 end
 
--- Assembler: Two-pass code generator producing a 1000-cell RAM table (0-indexed: 0..999)
+-- Helper: tries to evaluate an expression; returns (value, nil) or (nil, errMsg)
+local function tryEvalExpression(exprStr, labels, lineNum)
+    local ok, res = pcall(evalExpression, exprStr, labels, lineNum)
+    if ok then
+        return res, nil
+    end
+    return nil, res
+end
+
+local function labelsEqual(a, b)
+    for k, v in pairs(a) do
+        if b[k] ~= v then return false end
+    end
+    for k, v in pairs(b) do
+        if a[k] ~= v then return false end
+    end
+    return true
+end
+
+-- Assembler: Multi-pass layout + fixup code generator producing a 1000-cell RAM table (0..999)
 function JohnnyAssembler.assemble(source, customInstructions)
     local tokens = JohnnyAssembler.lex(source, customInstructions)
     local expressions = JohnnyAssembler.parse(tokens)
 
     local memory = {}
-    for i = 0, 999 do
-        memory[i] = 0
-    end
-
     local labels = {}
-    local fixups = {} -- { address = number, expr = string, line = number, isFullWord = boolean }
-    local org = 0
-    local currentLine = 1
+    local fixups = {}
+    local MAX_LAYOUT_PASSES = 4
 
-    local function emit(word, line)
-        if org < 0 or org > 999 then
-            error(string.format("Line %d: Memory address %d out of bounds (0..999)", line, org))
+    for pass = 1, MAX_LAYOUT_PASSES do
+        for i = 0, 999 do
+            memory[i] = 0
         end
-        if word < 0 or word > 19999 then
-            error(string.format("Line %d: Machine word %d out of Johnny range (0..19999)", line, word))
-        end
-        memory[org] = word
-        org = org + 1
-    end
 
-    local function processIndex(idx)
-        local expr = expressions[idx]
-        if not expr then return idx + 1 end
+        local nextLabels = {}
+        fixups = {}
+        local org = 0
+        local unresolvedOrgError = nil
 
-        if expr.kind == "LINENUM" then
-            currentLine = expr.line
-            return idx + 1
-
-        elseif expr.kind == "LABEL" then
-            if labels[expr.name] ~= nil then
-                error(string.format("Line %d: Duplicate label '%s'", expr.line, expr.name))
+        local function emit(word, line)
+            if org < 0 or org > 999 then
+                error(string.format("Line %d: Memory address %d out of bounds (0..999)", line, org))
             end
-            labels[expr.name] = org
-            return idx + 1
+            if word < 0 or word > 19999 then
+                error(string.format("Line %d: Machine word %d out of Johnny range (0..19999)", line, word))
+            end
+            memory[org] = word
+            org = org + 1
+        end
 
-        elseif expr.kind == "DIRECTIVE" then
-            if expr.name == "ORG" then
-                local exprStr = tokensToExprString(expr.args[1])
-                org = evalExpression(exprStr, labels, expr.line)
-                if org < 0 or org > 999 then
-                    error(string.format("Line %d: #ORG address %d out of range (0..999)", expr.line, org))
-                end
+        local function processIndex(idx)
+            local expr = expressions[idx]
+            if not expr then return idx + 1 end
+
+            if expr.kind == "LINENUM" then
                 return idx + 1
 
-            elseif expr.name == "DV" then
-                local exprStr = tokensToExprString(expr.args[1])
-                table.insert(fixups, {
-                    address = org,
-                    expr = exprStr,
-                    line = expr.line,
-                    isFullWord = true
-                })
-                emit(0, expr.line)
+            elseif expr.kind == "LABEL" then
+                if nextLabels[expr.name] ~= nil then
+                    error(string.format("Line %d: Duplicate label '%s'", expr.line, expr.name))
+                end
+                nextLabels[expr.name] = org
                 return idx + 1
 
-            elseif expr.name == "TIMES" then
-                local countStr = tokensToExprString(expr.args[1])
-                local repeatCount = evalExpression(countStr, labels, expr.line)
-                local targetIdx = idx + 1
-                while expressions[targetIdx] and expressions[targetIdx].kind == "LINENUM" do
-                    targetIdx = targetIdx + 1
+            elseif expr.kind == "DIRECTIVE" then
+                if expr.name == "ORG" then
+                    local exprStr = tokensToExprString(expr.args[1])
+                    -- Prefer labels discovered so far in this pass, fall back to previous pass
+                    local lookup = setmetatable({}, {
+                        __index = function(_, k)
+                            if nextLabels[k] ~= nil then return nextLabels[k] end
+                            return labels[k]
+                        end
+                    })
+
+                    local resolvedOrg, err = tryEvalExpression(exprStr, lookup, expr.line)
+                    if resolvedOrg ~= nil then
+                        if resolvedOrg < 0 or resolvedOrg > 999 then
+                            error(string.format("Line %d: #ORG address %d out of range (0..999)", expr.line, resolvedOrg))
+                        end
+                        org = resolvedOrg
+                    else
+                        -- Defer until labels later in the file are discovered
+                        unresolvedOrgError = err
+                    end
+                    return idx + 1
+
+                elseif expr.name == "DV" then
+                    local exprStr = tokensToExprString(expr.args[1])
+                    table.insert(fixups, {
+                        address = org,
+                        expr = exprStr,
+                        line = expr.line,
+                        isFullWord = true
+                    })
+                    emit(0, expr.line)
+                    return idx + 1
+
+                elseif expr.name == "TIMES" then
+                    local countStr = tokensToExprString(expr.args[1])
+                    local lookup = setmetatable({}, {
+                        __index = function(_, k)
+                            if nextLabels[k] ~= nil then return nextLabels[k] end
+                            return labels[k]
+                        end
+                    })
+                    local repeatCount = evalExpression(countStr, lookup, expr.line)
+                    local targetIdx = idx + 1
+                    while expressions[targetIdx] and expressions[targetIdx].kind == "LINENUM" do
+                        targetIdx = targetIdx + 1
+                    end
+                    if not expressions[targetIdx] then
+                        error(string.format("Line %d: #TIMES has no following statement to repeat", expr.line))
+                    end
+                    local nextIdx = targetIdx + 1
+                    for _ = 1, repeatCount do
+                        nextIdx = processIndex(targetIdx)
+                    end
+                    return nextIdx
                 end
-                if not expressions[targetIdx] then
-                    error(string.format("Line %d: #TIMES has no following statement to repeat", expr.line))
+
+            elseif expr.kind == "INSTRUCTION" then
+                local baseWord = expr.opcode * 1000
+                if #expr.args == 1 then
+                    local exprStr = tokensToExprString(expr.args[1])
+                    table.insert(fixups, {
+                        address = org,
+                        expr = exprStr,
+                        line = expr.line,
+                        isFullWord = false
+                    })
                 end
-                local nextIdx = targetIdx + 1
-                for _ = 1, repeatCount do
-                    nextIdx = processIndex(targetIdx)
-                end
-                return nextIdx
+                emit(baseWord, expr.line)
+                return idx + 1
             end
 
-        elseif expr.kind == "INSTRUCTION" then
-            local baseWord = expr.opcode * 1000
-            if #expr.args == 1 then
-                local exprStr = tokensToExprString(expr.args[1])
-                table.insert(fixups, {
-                    address = org,
-                    expr = exprStr,
-                    line = expr.line,
-                    isFullWord = false
-                })
-            end
-            emit(baseWord, expr.line)
             return idx + 1
         end
 
-        return idx + 1
+        local i = 1
+        while i <= #expressions do
+            i = processIndex(i)
+        end
+
+        local converged = (unresolvedOrgError == nil) and labelsEqual(labels, nextLabels)
+        labels = nextLabels
+
+        if converged then
+            break
+        elseif pass == MAX_LAYOUT_PASSES then
+            if unresolvedOrgError then
+                error(unresolvedOrgError)
+            else
+                error("Circular or unresolvable #ORG label dependency detected")
+            end
+        end
     end
 
-    -- Pass 1: Emit base instructions and record label positions
-    local i = 1
-    while i <= #expressions do
-        i = processIndex(i)
-    end
-
-    -- Pass 2: Resolve expressions and labels
+    -- Final Pass: Resolve instruction operands and #DV expressions
     for _, fix in ipairs(fixups) do
         local val = evalExpression(fix.expr, labels, fix.line)
         if fix.isFullWord then
@@ -383,28 +443,7 @@ if type(arg) == "table" then
     local outputPath = arg[2]
 
     if not inputPath then
-        local demoAsm = [[
-            ; Multiplication example (RAM[10] * RAM[11] -> RAM[12])
-            NULL 12
-        loop:
-            TAKE 12
-            ADD  10
-            SAVE 12
-            DEC  11
-            TST  11
-            JMP  loop
-            HLT
-
-            #ORG 10
-            #DV 10      ; Multiplicand at address 10
-            #DV 50      ; Multiplier at address 11
-            #DV 0       ; Result at address 12
-        ]]
-        print("No input file specified. Running built-in multiplication demo...\n")
-        local mem = JohnnyAssembler.assemble(demoAsm)
-        for addr = 0, 15 do
-            print(string.format("%03d: %05d", addr, mem[addr]))
-        end
+        print("No input file specified. <input.asm> [output.ram]\n")
         os.exit(0)
     end
 
