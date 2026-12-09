@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/johnny-cli",
+    "crates/johnny-core",
+    "crates/johnny-cli",
+    # "crates/johnny-gui",
+    # "crates/johnny-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+# Shared dependencies defined once here
+johnny-core = { path = "crates/johnny-core" }
+clap = { version = "4.6.10", features = ["derive"] }
+eframe = "0.38"
+wasm-bindgen = "0.2.130"

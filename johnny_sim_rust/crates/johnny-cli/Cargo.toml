@@ -1,0 +1,8 @@
+[package]
+name = "johnny-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+johnny-core.workspace = true
+clap.workspace = true
