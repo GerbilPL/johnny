@@ -6,24 +6,46 @@
   re-assemblable JOHNNY assembly (.asm) with control-flow-guided code/data
   separation, synthesized labels, #ORG directives, and #DV data blocks.
 
-  Compatibility:
-    Lua 5.1+
+  Delegates all indentation, mnemonic padding, and comment alignment to
+  `johnny_fmt.lua`.
 
-  Features:
-    - Reachability analysis from PC 000 (follows JMP targets and TST skip paths)
-    - Automatic label generation (`start`, `L1`..`Ln` for code, `var_XXX` for data)
-    - Sparse output using `#ORG` to omit unused zero-filled RAM regions
-    - Inline address and `OO.AAA` machine-word annotations
-    - Support for custom opcodes and raw-address output mode
+  Compatibility:
+    Lua 5.1 - 5.5
 
   CLI Usage:
-    lua johnny_disassembler.lua <input.ram> [output.asm]
+    lua johnny_disassembler.lua <input.ram> [output.asm] [options]
+
+  Options:
+    -t, --tab-width <n>   Indent width passed to johnny_fmt (default: 4)
+        --raw             Emit numeric addresses instead of synthesized labels
+    -h, --help            Show this help message
 
   Module Usage:
     local disasm = require("johnny_disassembler")
     local asmText = disasm.disassembleRamString(ramFileContents, opts)
 ================================================================================
 --]]
+
+local fmt
+do
+    local ok, mod = pcall(require, "johnny_fmt")
+    if ok then
+        fmt = mod
+    else
+        local info = debug and debug.getinfo and debug.getinfo(1, "S")
+        local dir = info and info.source and info.source:match("^@(.*[/\\])")
+        if dir then
+            local prev = package.path
+            package.path = dir .. "?.lua;" .. prev
+            ok, mod = pcall(require, "johnny_fmt")
+            package.path = prev
+        end
+        if not ok then
+            error(mod)
+        end
+        fmt = mod
+    end
+end
 
 local JohnnyDisassembler = {}
 
@@ -84,15 +106,33 @@ function JohnnyDisassembler.decodeWord(word)
     return opcode, operand
 end
 
---- Disassembles a 0-indexed memory table into structured, re-assemblable ASM text.
--- @param memory table (0..999 integers)
--- @param opts table|nil { customOpcodes = { [11] = "FOO" }, rawAddresses = false }
+--- Disassembles a 0-indexed memory table into formatted, re-assemblable ASM text.
+---@param memory table (0..999 integers)
+---@param opts table|nil { customOpcodes = { [11] = "FOO" }, opcodeArity = { [11] = 1 }, rawAddresses = false, tabWidth = 4, fmt = {} }
 function JohnnyDisassembler.disassemble(memory, opts)
     opts = opts or {}
     local opNames = {}
+    local hasOperand = {}
     for k, v in pairs(OPCODE_NAMES) do opNames[k] = v end
+    for k, v in pairs(HAS_OPERAND) do hasOperand[k] = v end
+
     if opts.customOpcodes then
-        for k, v in pairs(opts.customOpcodes) do opNames[k] = v end
+        for k, v in pairs(opts.customOpcodes) do
+            if type(v) == "table" then
+                opNames[k] = v.name
+                hasOperand[k] = (v.args == nil) and true or (v.args > 0)
+            else
+                opNames[k] = v
+                if hasOperand[k] == nil then
+                    hasOperand[k] = true
+                end
+            end
+        end
+    end
+    if opts.opcodeArity then
+        for k, arity in pairs(opts.opcodeArity) do
+            hasOperand[k] = (arity > 0)
+        end
     end
 
     -- Pass 1: Classify cells (code vs. data) and discover jump/data target addresses
@@ -101,8 +141,6 @@ function JohnnyDisassembler.disassemble(memory, opts)
     local dataTargets = {}
     local activeCells = {}
 
-    -- Heuristic: Walk sequentially from 000 until HLT or non-instruction cell,
-    -- and also follow any JMP targets to catch disjoint code blocks.
     local worklist = { 0 }
     local visited = {}
 
@@ -123,7 +161,7 @@ function JohnnyDisassembler.disassemble(memory, opts)
                 elseif IS_DATA_REF[op] then
                     dataTargets[addr] = true
                     if op == 6 and (pc + 2) < 1000 and not visited[pc + 2] then
-                        table.insert(worklist,pc + 2)
+                        table.insert(worklist, pc + 2)
                     end
                 end
 
@@ -132,24 +170,21 @@ function JohnnyDisassembler.disassemble(memory, opts)
                 end
                 pc = pc + 1
             else
-                -- Hit a 00000 or raw data word; stop linear code walk
                 break
             end
         end
     end
 
-    -- Mark any non-zero or referenced cells so we know which regions to emit
     for addr = 0, 999 do
         if (memory[addr] or 0) ~= 0 or isCode[addr] or jumpTargets[addr] or dataTargets[addr] then
             activeCells[addr] = true
         end
     end
 
-    -- Pass 2: Generate human-readable label names for referenced addresses
+    -- Pass 2: Synthesize human-readable label names for referenced addresses
     local labels = {}
     if not opts.rawAddresses then
         local codeLabelIdx = 1
-        local varLabelIdx = 1
         for addr = 0, 999 do
             if jumpTargets[addr] then
                 if addr == 0 then
@@ -160,12 +195,11 @@ function JohnnyDisassembler.disassemble(memory, opts)
                 end
             elseif dataTargets[addr] and not isCode[addr] then
                 labels[addr] = string.format("var_%03d", addr)
-                varLabelIdx = varLabelIdx + 1
             end
         end
     end
 
-    -- Pass 3: Emit formatted assembly lines with #ORG for sparse gaps
+    -- Pass 3: Emit raw assembly lines and delegate layout to johnny_fmt
     local out = {
         "; ============================================================================",
         "; Disassembled JOHNNY Program",
@@ -175,16 +209,16 @@ function JohnnyDisassembler.disassemble(memory, opts)
 
     local expectedAddr = 0
     local inDataSection = false
+    local emitted = false
 
     for addr = 0, 999 do
         if activeCells[addr] then
-            -- Insert #ORG if there is a gap of unused zero cells
+            emitted = true
             if addr ~= expectedAddr then
                 table.insert(out, "")
                 table.insert(out, string.format("#ORG %d", addr))
             end
 
-            -- Emit label if this address is targeted by a jump or data reference
             if labels[addr] then
                 if not isCode[addr] and not inDataSection then
                     table.insert(out, "")
@@ -199,41 +233,96 @@ function JohnnyDisassembler.disassemble(memory, opts)
 
             if isCode[addr] and opNames[op] then
                 local mnemonic = opNames[op]
-                if HAS_OPERAND[op] == false and operand == 0 then
-                    table.insert(out, string.format("        %-6s              ; [%03d] %02d.%03d", mnemonic, addr, op, operand))
+                if hasOperand[op] == false and operand == 0 then
+                    table.insert(out, string.format("%s ; [%03d] %02d.%03d", mnemonic, addr, op, operand))
                 else
                     local operandStr = labels[operand] or string.format("%03d", operand)
-                    table.insert(out, string.format("        %-6s %-12s ; [%03d] %02d.%03d", mnemonic, operandStr, addr, op, operand))
+                    table.insert(out, string.format("%s %s ; [%03d] %02d.%03d", mnemonic, operandStr, addr, op, operand))
                 end
             else
-                -- Data cell (#DV)
-                table.insert(out, string.format("        #DV    %-12d ; [%03d] %02d.%03d", word, addr, op, operand))
+                table.insert(out, string.format("#DV %d ; [%03d] %02d.%03d", word, addr, op, operand))
             end
 
             expectedAddr = addr + 1
         end
     end
 
-    -- If RAM was completely empty
-    if #out == 4 then
+    if not emitted then
         table.insert(out, "; (Empty RAM: all 1,000 cells are 00.000)")
     end
 
-    return table.concat(out, "\n") .. "\n"
+    local fmtOpts = {}
+    if opts.fmt then
+        for k, v in pairs(opts.fmt) do
+            fmtOpts[k] = v
+        end
+    end
+    if opts.tabWidth ~= nil then
+        fmtOpts.tabWidth = opts.tabWidth
+    end
+
+    return fmt.format(table.concat(out, "\n"), fmtOpts)
 end
 
---- Convenience helper: takes raw .ram file text and returns disassembled ASM text.
+--- Convenience helper: takes raw .ram file text and returns formatted ASM text.
 function JohnnyDisassembler.disassembleRamString(ramText, opts)
     local memory = JohnnyDisassembler.parseRamString(ramText)
     return JohnnyDisassembler.disassemble(memory, opts)
 end
 
-if type(arg) == "table" then
-    local inputPath = arg[1]
-    local outputPath = arg[2]
+local function isMainScript(...)
+    if type(arg) ~= "table" then
+        return false
+    end
+    local modname = ...
+    if type(modname) == "string" and package and package.loaded and package.loaded[modname] ~= nil then
+        if debug and debug.getinfo and type(arg[0]) == "string" then
+            local info = debug.getinfo(2, "S")
+            if info and info.source == "@" .. arg[0] then
+                return true
+            end
+        end
+        return false
+    end
+    if debug and debug.getinfo and type(arg[0]) == "string" then
+        local info = debug.getinfo(2, "S")
+        if info and info.source and info.source:sub(1, 1) == "@" then
+            return info.source == "@" .. arg[0]
+        end
+    end
+    return true
+end
+
+if isMainScript(...) then
+    local opts = {}
+    local paths = {}
+    local i = 1
+    while i <= #arg do
+        local a = arg[i]
+        if a == "-h" or a == "--help" then
+            io.write("Usage: lua johnny_disassembler.lua <input.ram> [output.asm] [--raw] [-t <n>]\n")
+            os.exit(0)
+        elseif a == "--raw" then
+            opts.rawAddresses = true
+        elseif a == "-t" or a == "--tab-width" then
+            i = i + 1
+            local n = tonumber(arg[i])
+            if not n or n < 0 or n ~= math.floor(n) then
+                io.stderr:write(string.format("Error: %s expects a non-negative integer\n", a))
+                os.exit(1)
+            end
+            opts.tabWidth = n
+        else
+            table.insert(paths, a)
+        end
+        i = i + 1
+    end
+
+    local inputPath = paths[1]
+    local outputPath = paths[2]
 
     if not inputPath then
-        io.stderr:write("Usage: lua johnny_disassembler.lua <input.ram> [output.asm]\n")
+        io.stderr:write("Usage: lua johnny_disassembler.lua <input.ram> [output.asm] [--raw] [-t <n>]\n")
         os.exit(1)
     end
 
@@ -246,7 +335,7 @@ if type(arg) == "table" then
     inFile:close()
 
     local ok, result = pcall(function()
-        return JohnnyDisassembler.disassembleRamString(ramContent)
+        return JohnnyDisassembler.disassembleRamString(ramContent, opts)
     end)
 
     if not ok then
