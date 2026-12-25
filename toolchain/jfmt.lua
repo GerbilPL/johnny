@@ -151,7 +151,6 @@ function JohnnyFmt.formatExpr(rawArgs, lenient, lineNum)
             table.insert(parts, val)
             prevKind = kind
             prevVal = val
-
         elseif kind == "punct" and val == "(" then
             if prevKind ~= nil and prevVal ~= "(" and prevKind ~= "unary" then
                 table.insert(parts, " ")
@@ -159,7 +158,6 @@ function JohnnyFmt.formatExpr(rawArgs, lenient, lineNum)
             table.insert(parts, val)
             prevKind = kind
             prevVal = val
-
         elseif kind == "sign" then
             local isUnary = (prevKind == nil)
                 or (prevKind == "op")
@@ -180,7 +178,6 @@ function JohnnyFmt.formatExpr(rawArgs, lenient, lineNum)
                 prevKind = "op"
                 prevVal = val
             end
-
         elseif kind == "op" then
             if prevKind ~= nil then
                 table.insert(parts, " ")
@@ -188,7 +185,6 @@ function JohnnyFmt.formatExpr(rawArgs, lenient, lineNum)
             table.insert(parts, val)
             prevKind = "op"
             prevVal = val
-
         else
             -- num, ident, raw
             if prevKind ~= nil and prevVal ~= "(" and prevKind ~= "unary" then
@@ -387,18 +383,15 @@ function JohnnyFmt.format(source, opts)
                 table.insert(out, "")
             end
             i = i + 1
-
         elseif entry.kind == "comment_only" then
             blankRun = 0
             local prefix = entry.indented and indent or ""
             table.insert(out, prefix .. entry.comment)
             i = i + 1
-
         elseif entry.kind == "label_only" then
             blankRun = 0
             table.insert(out, appendComment(formatLabelPrefix(entry.labels), entry.comment, cfg))
             i = i + 1
-
         elseif entry.kind == "labeled_stmt" then
             blankRun = 0
             -- Group contiguous inline-labeled lines (plus continuation `#DV` lines)
@@ -431,7 +424,6 @@ function JohnnyFmt.format(source, opts)
                 local code = item.lblStr .. string.rep(" ", pad) .. formatMnemonicAndArgs(item.entry, cfg)
                 table.insert(out, appendComment(code, item.entry.comment, cfg))
             end
-
         else
             blankRun = 0
             local stmt = formatMnemonicAndArgs(entry, cfg)

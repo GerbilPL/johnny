@@ -65,15 +65,29 @@ local OPCODE_NAMES = {
 
 -- Opcodes that take an operand address (all except HLT)
 local HAS_OPERAND = {
-    [1] = true, [2] = true, [3] = true, [4] = true, [5] = true,
-    [6] = true, [7] = true, [8] = true, [9] = true, [10] = false,
+    [1] = true,
+    [2] = true,
+    [3] = true,
+    [4] = true,
+    [5] = true,
+    [6] = true,
+    [7] = true,
+    [8] = true,
+    [9] = true,
+    [10] = false,
 }
 
 -- Control-flow jump opcodes vs. data-access opcodes
 local IS_JUMP = { [5] = true }
 local IS_DATA_REF = {
-    [1] = true, [2] = true, [3] = true, [4] = true,
-    [6] = true, [7] = true, [8] = true, [9] = true,
+    [1] = true,
+    [2] = true,
+    [3] = true,
+    [4] = true,
+    [6] = true,
+    [7] = true,
+    [8] = true,
+    [9] = true,
 }
 
 --- Parses a .ram string into a 0-indexed table of 1000 integers.

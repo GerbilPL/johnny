@@ -26,34 +26,34 @@
 ================================================================================
 --]]
 
-local JohnnyAssembler = {}
+local JohnnyAssembler        = {}
 
 -- Standard Instruction Set (Opcode * 1000 + Address)
 JohnnyAssembler.INSTRUCTIONS = {
-    TAKE = { opcode = 1,  args = 1 },
-    ADD  = { opcode = 2,  args = 1 },
-    SUB  = { opcode = 3,  args = 1 },
-    SAVE = { opcode = 4,  args = 1 },
-    JMP  = { opcode = 5,  args = 1 },
-    TST  = { opcode = 6,  args = 1 },
-    INC  = { opcode = 7,  args = 1 },
-    DEC  = { opcode = 8,  args = 1 },
-    NULL = { opcode = 9,  args = 1 },
+    TAKE = { opcode = 1, args = 1 },
+    ADD  = { opcode = 2, args = 1 },
+    SUB  = { opcode = 3, args = 1 },
+    SAVE = { opcode = 4, args = 1 },
+    JMP  = { opcode = 5, args = 1 },
+    TST  = { opcode = 6, args = 1 },
+    INC  = { opcode = 7, args = 1 },
+    DEC  = { opcode = 8, args = 1 },
+    NULL = { opcode = 9, args = 1 },
     HLT  = { opcode = 10, args = 0 },
 }
 
 -- Token types
-local T_IDENT        = "IDENT"
-local T_NUMBER       = "NUMBER"
-local T_ARITH_SYMBOL = "ARITH_SYMBOL"
-local T_LABEL_MAKER  = "LABEL_MAKER"
-local T_INSTRUCTION  = "INSTRUCTION"
-local T_DIRECTIVE    = "DIRECTIVE"
-local T_LINENUM      = "LINENUM"
-local T_COMMA        = "COMMA"
+local T_IDENT                = "IDENT"
+local T_NUMBER               = "NUMBER"
+local T_ARITH_SYMBOL         = "ARITH_SYMBOL"
+local T_LABEL_MAKER          = "LABEL_MAKER"
+local T_INSTRUCTION          = "INSTRUCTION"
+local T_DIRECTIVE            = "DIRECTIVE"
+local T_LINENUM              = "LINENUM"
+local T_COMMA                = "COMMA"
 
 -- Directives
-local DIRECTIVES = {
+local DIRECTIVES             = {
     ORG   = { args = 1 },
     TIMES = { args = 1 },
     DV    = { args = 1 },
@@ -319,14 +319,12 @@ function JohnnyAssembler.assemble(source, customInstructions)
 
             if expr.kind == "LINENUM" then
                 return idx + 1
-
             elseif expr.kind == "LABEL" then
                 if nextLabels[expr.name] ~= nil then
                     error(string.format("Line %d: Duplicate label '%s'", expr.line, expr.name))
                 end
                 nextLabels[expr.name] = org
                 return idx + 1
-
             elseif expr.kind == "DIRECTIVE" then
                 if expr.name == "ORG" then
                     local exprStr = tokensToExprString(expr.args[1])
@@ -349,7 +347,6 @@ function JohnnyAssembler.assemble(source, customInstructions)
                         unresolvedOrgError = err
                     end
                     return idx + 1
-
                 elseif expr.name == "DV" then
                     local exprStr = tokensToExprString(expr.args[1])
                     table.insert(fixups, {
@@ -360,7 +357,6 @@ function JohnnyAssembler.assemble(source, customInstructions)
                     })
                     emit(0, expr.line)
                     return idx + 1
-
                 elseif expr.name == "TIMES" then
                     local countStr = tokensToExprString(expr.args[1])
                     local lookup = setmetatable({}, {
@@ -383,7 +379,6 @@ function JohnnyAssembler.assemble(source, customInstructions)
                     end
                     return nextIdx
                 end
-
             elseif expr.kind == "INSTRUCTION" then
                 local baseWord = expr.opcode * 1000
                 if #expr.args == 1 then
