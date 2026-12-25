@@ -1,6 +1,6 @@
 --[[
 ================================================================================
-  JOHNNY Simulator Assembler (johnny_assembler.lua)
+  JOHNNY Simulator Assembler (jasm.lua)
 ================================================================================
   Translates JOHNNY assembly source (.asm) into 1,000-word RAM machine code
   images (.ram) compatible with the JOHNNY Educational Simulator.
@@ -17,10 +17,10 @@
     - Line comments using `;` or `//`
 
   CLI Usage:
-    lua johnny_assembler.lua <input.asm> [output.ram]
+    lua jasm.lua <input.asm> [output.ram]
 
   Module Usage:
-    local assembler = require("johnny_assembler")
+    local assembler = require("jasm")
     local memory, labels = assembler.assemble(asmSource, customInstructions)
     local ramText = assembler.toRamString(memory)
 ================================================================================
@@ -449,7 +449,7 @@ function JohnnyAssembler.toRamString(memory)
     return table.concat(lines, "\n") .. "\n"
 end
 
--- CLI Entrypoint when run directly: `lua johnny_assembler.lua input.asm [output.ram]`
+-- CLI Entrypoint when run directly: `lua jasm.lua input.asm [output.ram]`
 if type(arg) == "table" then
     local inputPath = arg[1]
     local outputPath = arg[2]

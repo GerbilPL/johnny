@@ -1,34 +1,34 @@
 --[[
 ================================================================================
-  JOHNNY Simulator Disassembler (johnny_disassembler.lua)
+  JOHNNY Simulator Disassembler (jdasm.lua)
 ================================================================================
   Converts 1,000-line JOHNNY machine code files (.ram) back into clean,
   re-assemblable JOHNNY assembly (.asm) with control-flow-guided code/data
   separation, synthesized labels, #ORG directives, and #DV data blocks.
 
   Delegates all indentation, mnemonic padding, and comment alignment to
-  `johnny_fmt.lua`.
+  `jfmt.lua`.
 
   Compatibility:
     Lua 5.1 - 5.5
 
   CLI Usage:
-    lua johnny_disassembler.lua <input.ram> [output.asm] [options]
+    lua jdasm.lua <input.ram> [output.asm] [options]
 
   Options:
-    -t, --tab-width <n>   Indent width passed to johnny_fmt (default: 4)
+    -t, --tab-width <n>   Indent width passed to jfmt (default: 4)
         --raw             Emit numeric addresses instead of synthesized labels
     -h, --help            Show this help message
 
   Module Usage:
-    local disasm = require("johnny_disassembler")
+    local disasm = require("jdasm")
     local asmText = disasm.disassembleRamString(ramFileContents, opts)
 ================================================================================
 --]]
 
 local fmt
 do
-    local ok, mod = pcall(require, "johnny_fmt")
+    local ok, mod = pcall(require, "jfmt")
     if ok then
         fmt = mod
     else
@@ -37,7 +37,7 @@ do
         if dir then
             local prev = package.path
             package.path = dir .. "?.lua;" .. prev
-            ok, mod = pcall(require, "johnny_fmt")
+            ok, mod = pcall(require, "jfmt")
             package.path = prev
         end
         if not ok then
@@ -199,7 +199,7 @@ function JohnnyDisassembler.disassemble(memory, opts)
         end
     end
 
-    -- Pass 3: Emit raw assembly lines and delegate layout to johnny_fmt
+    -- Pass 3: Emit raw assembly lines and delegate layout to jfmt
     local out = {
         "; ============================================================================",
         "; Disassembled JOHNNY Program",
@@ -300,7 +300,7 @@ if isMainScript(...) then
     while i <= #arg do
         local a = arg[i]
         if a == "-h" or a == "--help" then
-            io.write("Usage: lua johnny_disassembler.lua <input.ram> [output.asm] [--raw] [-t <n>]\n")
+            io.write("Usage: lua jdasm.lua <input.ram> [output.asm] [--raw] [-t <n>]\n")
             os.exit(0)
         elseif a == "--raw" then
             opts.rawAddresses = true
@@ -322,7 +322,7 @@ if isMainScript(...) then
     local outputPath = paths[2]
 
     if not inputPath then
-        io.stderr:write("Usage: lua johnny_disassembler.lua <input.ram> [output.asm] [--raw] [-t <n>]\n")
+        io.stderr:write("Usage: lua jdasm.lua <input.ram> [output.asm] [--raw] [-t <n>]\n")
         os.exit(1)
     end
 
