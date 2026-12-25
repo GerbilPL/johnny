@@ -1,10 +1,10 @@
 --[[
 ================================================================================
-  JOHNNY Assembly Formatter (johnny_fmt.lua)
+  JOHNNY Assembly Formatter (jfmt.lua)
 ================================================================================
   Opinionated formatter for JOHNNY assembly source files (.asm), modeled after
   `cargo fmt` / `rustfmt`. Safe to use standalone from the CLI or loaded as a
-  Lua module (e.g., by johnny_disassembler.lua).
+  Lua module (e.g., by jdasm.lua).
 
   Compatibility:
     Lua 5.1 - 5.5
@@ -20,11 +20,11 @@
     - LF line endings, trimmed trailing whitespace, single trailing newline
 
   CLI Usage:
-    lua johnny_fmt.lua <input.asm>                 Format to stdout
-    lua johnny_fmt.lua <input.asm> <output.asm>    Format to output file
-    lua johnny_fmt.lua -w <file1.asm> [file2...]   Format file(s) in-place
-    lua johnny_fmt.lua --check <file1.asm> [...]   Exit 1 if any file needs fmt
-    lua johnny_fmt.lua -                           Format stdin to stdout
+    lua jfmt.lua <input.asm>                 Format to stdout
+    lua jfmt.lua <input.asm> <output.asm>    Format to output file
+    lua jfmt.lua -w <file1.asm> [file2...]   Format file(s) in-place
+    lua jfmt.lua --check <file1.asm> [...]   Exit 1 if any file needs fmt
+    lua jfmt.lua -                           Format stdin to stdout
 
   Options:
     -w, --write, -i, --in-place   Overwrite file(s) in-place (when changed)
@@ -39,7 +39,7 @@
     -h, --help                    Show this help message
 
   Module Usage:
-    local fmt = require("johnny_fmt")
+    local fmt = require("jfmt")
     local formatted = fmt.format(asmSource, { tabWidth = 4 })
     local ok, diffLine = fmt.check(asmSource, { tabWidth = 4 })
 ================================================================================
@@ -82,7 +82,7 @@ local function trim(s)
 end
 
 --- Splits a line into (codePart, commentPart).
--- Supports `;` and `//` single-line comments (matching johnny_assembler.lua).
+-- Supports `;` and `//` single-line comments (matching jasm.lua).
 function JohnnyFmt.splitComment(line)
     local len = #line
     for i = 1, len do
@@ -483,11 +483,11 @@ end
 local function printUsage()
     io.write([[
 Usage:
-  lua johnny_fmt.lua <input.asm>                 Print formatted output to stdout
-  lua johnny_fmt.lua <input.asm> <output.asm>    Write formatted output to file
-  lua johnny_fmt.lua -w <file1.asm> [file2...]   Format file(s) in-place
-  lua johnny_fmt.lua --check <file1.asm> [...]   Check formatting (exit 1 on diff)
-  lua johnny_fmt.lua -                           Read stdin, write stdout
+  lua jfmt.lua <input.asm>                 Print formatted output to stdout
+  lua jfmt.lua <input.asm> <output.asm>    Write formatted output to file
+  lua jfmt.lua -w <file1.asm> [file2...]   Format file(s) in-place
+  lua jfmt.lua --check <file1.asm> [...]   Check formatting (exit 1 on diff)
+  lua jfmt.lua -                           Read stdin, write stdout
 
 Options:
   -w, --write, -i, --in-place   Overwrite file(s) in-place
