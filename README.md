@@ -20,5 +20,5 @@ The Lua tools and their usage are documented in the
 
 ## Inspiration
 
-This project was inspired by Peter Dauscher's original JOHNNY Simulator and
+This project was inspired by Peter Dauscher's original [JOHNNY Simulator](https://sourceforge.net/projects/johnnysimulator/files/) and
 Felix Heidisch's [web-based JOHNNY Simulator](https://github.com/flxcraft/johnny/).
